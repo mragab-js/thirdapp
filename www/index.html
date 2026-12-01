@@ -140,7 +140,7 @@ $('app').onclick = () => TA && TA.openSetting({ type: 'app' });
 $('diag').onclick = async () => {
   if (!TA) return alert('❌ الكود native غير متصل');
   const s = await TA.status(), y = v => v ? '✅' : '❌';
-  alert(`${y(s.battery)} استثناء البطارية\n${y(s.overlay)} الظهور فوق التطبيقات\n${y(s.fullscreen)} الشاشة الكاملة\n${y(s.exact)} التنبيه الدقيق\nأقرب منبه في الجهاز: ${s.next ? new Date(s.next).toLocaleString('ar-EG') : 'لا يوجد'}\nالجهاز: ${s.device} / أندرويد ${s.sdk}`);
+  alert(`${y(s.battery)} استثناء البطارية\n${y(s.overlay)} الظهور فوق التطبيقات\n${y(s.fullscreen)} الشاشة الكاملة\n${y(s.exact)} التنبيه الدقيق\nأقرب منبه في الجهاز: ${s.next ? new Date(s.next).toLocaleString('ar-EG') : 'لا يوجد'}\nالجهاز: ${s.device} / أندرويد ${s.sdk}\n\nالسجل:\n${s.log || 'فارغ'}`);
 };
 $('stop').onclick = () => { $('alarm').style.display = 'none'; window.aud?.pause(); };
 
@@ -148,6 +148,7 @@ if (!TA) setInterval(() => {
   tasks.forEach(t => { if (!t.fired && t.at <= Date.now()) { t.fired = true; save(); show(t); } });
 }, 5000);
 
+if (TA) TA.sync();
 setup(); render();
 </script>
 </body>
