@@ -11,8 +11,9 @@ import java.io.*;
 
 @CapacitorPlugin(name="TaskAlarm")
 public class AlarmPlugin extends Plugin {
-  @PluginMethod public void schedule(PluginCall call){ Alarms.add(getContext(),call.getData()); call.resolve(); }
-  @PluginMethod public void cancel(PluginCall call){ Alarms.remove(getContext(),call.getInt("id",0)); call.resolve(); }
+  @PluginMethod public void schedule(PluginCall call){ Alarms.add(getContext(),call.getData()); Alarms.sync(getContext()); call.resolve(); }
+  @PluginMethod public void cancel(PluginCall call){ Alarms.remove(getContext(),call.getInt("id",0)); Alarms.sync(getContext()); call.resolve(); }
+  @PluginMethod public void sync(PluginCall call){ Alarms.sync(getContext()); call.resolve(); }
   @PluginMethod public void fire(PluginCall call){ Alarms.fire(getContext(),call.getData()); call.resolve(); }
   @PluginMethod public void saveAudio(PluginCall call){
     try{
@@ -47,6 +48,7 @@ public class AlarmPlugin extends Plugin {
     r.put("next",n==null?0:n.getTriggerTime());
     r.put("device",Build.MANUFACTURER+" "+Build.MODEL);
     r.put("sdk",Build.VERSION.SDK_INT);
+    r.put("log",Alarms.sp(c).getString("log",""));
     call.resolve(r);
   }
   void open(Intent i){ try{ i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); }catch(Exception e){} }

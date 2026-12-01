@@ -27,7 +27,10 @@ public class AlarmService extends Service {
       .setContentTitle(t.optString("title")).setContentText("حان موعد المهمة")
       .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
       .setFullScreenIntent(fsi,true).setContentIntent(fsi).addAction(0,"إيقاف",stop).setOngoing(true).build();
-    if(Build.VERSION.SDK_INT>=29) startForeground(7,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); else startForeground(7,n);
+    try{
+      Alarms.log(this,"بدأت خدمة الصوت");
+      if(Build.VERSION.SDK_INT>=29) startForeground(7,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); else startForeground(7,n);
+    }catch(Exception e){ Alarms.log(this,"startForeground فشل: "+e); }
 
     if(android.provider.Settings.canDrawOverlays(this)) try{ startActivity(new Intent(this,AlarmActivity.class).putExtra("task",s).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }catch(Exception e){}
     wl=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"app:alarm");
