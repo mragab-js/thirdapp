@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تذكير المهام</title>
+<style>
+:root{--bg:#0f2a2e;--card:#16393e;--ink:#f3efe6;--mute:#8fb0b0;--acc:#e9b44c;--line:#2a5459}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 24px;max-width:520px;margin-inline:auto}
+h1{font-size:1.6rem;margin:20px 0 14px}
+form{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:10px}
+input,select,button{font:inherit;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{background:var(--acc);color:#1b1b1b;border:0;font-weight:700}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:400}
+label,small{font-size:.85rem;color:var(--mute)}
+ul{list-style:none;padding:0;margin:18px 0;display:grid;gap:8px}
+li{background:var(--card);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;border-inline-start:4px solid var(--acc)}
+li small{display:block;margin-top:2px}
+li button{width:auto;background:transparent;color:var(--mute);border:1px solid var(--line);padding:6px 10px;font-weight:400}
+.empty{color:var(--mute);text-align:center;padding:20px}
+#alarm{position:fixed;inset:0;background:var(--alarm-bg,#0f2a2e);color:var(--alarm-fg,#f3efe6);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:18px;z-index:9}
+#alarm h2{font-size:2.2rem;margin:0}
+#alarm button{max-width:260px}
+</style>
+</head>
+<body>
+<h1>مهامي</h1>
+<form id="f">
+  <input id="title" placeholder="اسم المهمة" required>
+  <div class="row">
+    <div><label>الموعد</label><input id="when" type="datetime-local" required></div>
+    <div><label>التكرار</label><select id="rep"><option value="">مرة واحدة</option><option value="day">يوميًا</option><option value="week">أسبوعيًا</option></select></div>
+  </div>
+  <div class="row">
+    <div><label>لون الشاشة</label><input id="bg" type="color" value="#0f2a2e"></div>
+    <div><label>لون الخط</label><input id="fg" type="color" value="#f3efe6"></div>
+  </div>
+  <label>النغمة</label>
+  <div class="row">
+    <button type="button" class="alt" id="pick">اختيار ملف صوتي</button>
+    <button type="button" class="alt" id="rec">تسجيل صوتي</button>
+  </div>
+  <input id="file" type="file" accept="audio/*" hidden>
+  <small id="sname">النغمة الافتراضية</small>
+  <button>إضافة تذكير</button>
+  <button type="button" class="alt" id="test">تجربة التنبيه الآن</button>
+  <button type="button" class="alt" id="batt">السماح بالعمل في الخلفية</button>
+  <div class="row">
+    <button type="button" class="alt" id="ov">الظهور فوق التطبيقات</button>
+    <button type="button" class="alt" id="fs">الشاشة الكاملة</button>
+  </div>
+  <div class="row">
+    <button type="button" class="alt" id="app">إعدادات التطبيق</button>
+    <button type="button" class="alt" id="diag">فحص الجاهزية</button>
+  </div>
+</form>
+<ul id="list"></ul>
+<div id="alarm"><h2 id="aTitle"></h2><p id="aTime"></p><button id="stop">تم</button></div>
+
+<script>
+const TA = window.Capacitor?.Plugins?.TaskAlarm, LN = window.Capacitor?.Plugins?.LocalNotifications;
+let tasks = JSON.parse(localStorage.getItem('tasks') || '[]'), sound = '', rec = null, chunks = [];
+const $ = id => document.getElementById(id);
+const save = () => localStorage.setItem('tasks', JSON.stringify(tasks));
+const b64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob); });
+
+async function keep(blob, ext, name) {
+  if (TA) sound = (await TA.saveAudio({ data: await b64(blob), ext })).path;
+  else sound = URL.createObjectURL(blob);
+  $('sname').textContent = 'النغمة: ' + name;
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; if (f) keep(f, (f.name.split('.').pop() || 'mp3').toLowerCase(), f.name); };
+$('rec').onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(s); chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = async () => {
+      s.getTracks().forEach(t => t.stop());
+      const ext = rec.mimeType.includes('mp4') ? 'm4a' : 'webm';
+      rec = null; $('rec').textContent = 'تسجيل صوتي';
+      await keep(new Blob(chunks), ext, 'تسجيلك الصوتي');
+    };
+    rec.start(); $('rec').textContent = 'إيقاف التسجيل';
+  } catch (e) { alert('لم يُسمح باستخدام الميكروفون'); }
+};
+
+async function setup() {
+  if (!LN) { if ('Notification' in window) Notification.requestPermission(); return; }
+  await LN.requestPermissions();
+  const ex = await LN.checkExactNotificationSetting();
+  if (ex.exact_alarm !== 'granted') await LN.changeExactNotificationSetting();
+}
+
+function readTask() {
+  return { id: Math.floor(Date.now() / 1000), title: $('title').value || 'تجربة', when: $('when').value,
+           at: new Date($('when').value).getTime() || Date.now(), rep: $('rep').value,
+           bg: $('bg').value, fg: $('fg').value, sound };
+}
+
+function show(t) {
+  $('alarm').style.setProperty('--alarm-bg', t.bg);
+  $('alarm').style.setProperty('--alarm-fg', t.fg);
+  $('aTitle').textContent = t.title;
+  $('aTime').textContent = new Date().toLocaleTimeString('ar-EG');
+  $('alarm').style.display = 'flex';
+  if (t.sound) window.aud = new Audio(t.sound), window.aud.loop = true, window.aud.play().catch(() => {});
+}
+
+function render() {
+  const ul = $('list');
+  ul.innerHTML = tasks.length ? '' : '<div class="empty">لا توجد مهام بعد. أضف أول تذكير.</div>';
+  tasks.sort((a, b) => a.at - b.at).forEach(t => {
+    const li = document.createElement('li');
+    li.style.borderInlineStartColor = t.bg;
+    li.innerHTML = `<div>${t.title.replace(/</g, '&lt;')}<small>${new Date(t.at).toLocaleString('ar-EG')}</small></div>`;
+    const b = document.createElement('button'); b.textContent = 'حذف';
+    b.onclick = async () => { tasks = tasks.filter(x => x.id !== t.id); save(); render(); if (TA) await TA.cancel({ id: t.id }); };
+    li.append(b); ul.append(li);
+  });
+}
+
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  const t = readTask();
+  if (t.at <= Date.now()) { alert('اختر وقتًا في المستقبل'); return; }
+  tasks.push(t); save(); render();
+  if (TA) await TA.schedule(t);
+  $('title').value = '';
+};
+$('test').onclick = () => { const t = readTask(); TA ? TA.fire(t) : show(t); };
+$('batt').onclick = () => TA && TA.batteryExempt();
+$('ov').onclick = () => TA && TA.openSetting({ type: 'overlay' });
+$('fs').onclick = () => TA && TA.openSetting({ type: 'fullscreen' });
+$('app').onclick = () => TA && TA.openSetting({ type: 'app' });
+$('diag').onclick = async () => {
+  if (!TA) return alert('❌ الكود native غير متصل');
+  const s = await TA.status(), y = v => v ? '✅' : '❌';
+  alert(`${y(s.battery)} استثناء البطارية\n${y(s.overlay)} الظهور فوق التطبيقات\n${y(s.fullscreen)} الشاشة الكاملة\n${y(s.exact)} التنبيه الدقيق\nأقرب منبه في الجهاز: ${s.next ? new Date(s.next).toLocaleString('ar-EG') : 'لا يوجد'}\nالجهاز: ${s.device} / أندرويد ${s.sdk}`);
+};
+$('stop').onclick = () => { $('alarm').style.display = 'none'; window.aud?.pause(); };
+
+if (!TA) setInterval(() => {
+  tasks.forEach(t => { if (!t.fired && t.at <= Date.now()) { t.fired = true; save(); show(t); } });
+}, 5000);
+
+setup(); render();
+</script>
+</body>
+</html>
